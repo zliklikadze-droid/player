@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ჩემი TV Box – პაკეტებით</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #000; color: #eee; margin:0; padding:0; height:100vh; overflow:hidden; }
+    #player { width:100%; height:100%; background:#000; }
+    iframe { width:100%; height:100%; border:none; }
+    .controls { opacity:0; transition:0.6s; }
+    body:hover .controls, body.controls-visible .controls { opacity:1; }
+    .arrow-btn { position:fixed; top:50%; transform:translateY(-50%); background:rgba(0,0,0,0.6); color:white; border:none; font-size:5em; width:100px; height:160px; cursor:pointer; z-index:20; }
+    #prev { left:0; border-radius:0 20px 20px 0; }
+    #next { right:0; border-radius:20px 0 0 20px; }
+
+    .menu { position:fixed; left:-350px; top:0; width:320px; height:100%; background:rgba(0,0,0,0.97); z-index:30; transition:left 0.4s; padding:20px; overflow-y:auto; }
+    body.menu-open .menu { left:0; }
+    .package-btn { display:block; width:100%; padding:18px; margin:10px 0; background:#222; color:white; border:none; font-size:1.3em; text-align:left; border-radius:10px; cursor:pointer; }
+    .package-btn:hover, .package-btn.active { background:#ffcc00; color:#000; }
+
+    #channelName { position:absolute; bottom:30px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.7); padding:12px 30px; border-radius:40px; font-size:1.5em; z-index:10; }
+  </style>
+</head>
+<body>
+
+  <div id="player"></div>
+
+  <div class="controls">
+    <button id="prev" class="arrow-btn" onclick="prevChannel()">◀</button>
+    <button id="next" class="arrow-btn" onclick="nextChannel()">▶</button>
+  </div>
+
+  <div id="menu" class="menu"></div>
+  <div id="channelName">არხი ირჩევა...</div>
+
+  <script>
+    // ==================== პაკეტები ====================
+    const packages = [
+      {
+        name: "📺 უფასო ქართული",
+        channels: [
+          { name: "რუსთავი 2", url: "https://www.televizia.org/rustavi2/" },
+         { name: "იმედი LIVE", url: "https://www.imedi.ge/ge/live" },
+          { name: "GDS", url: "https://www.televizia.org/gds/" },
+          { name: "TV პირველი", url: "https://www.televizia.org/tvpirveli/" },
+          { name: "ფორმულა", url: "https://www.televizia.org/formula/" },
+          { name: "კომედი არხი", url: "https://www.televizia.org/comedy-arxi/" },
+          { name: "მარაო", url: "https://www.televizia.org/marao/" },
+         { name: "სილქუნივერსალი", url: "https://www.televizia.org/silk-universal/" },
+		 { name: "პირველი არხი სპორტი", url: "https://player.1tv.ge/2tv" },
+		 { name: "პირველი არხი", url: "https://televiziebi.tv/9-pirveli-arxi-live.html" },
+		 { name: "თრიალეთი", url: "https://televiziebi.tv/34-trialeti_live_televizia_trialeti_laivi.html" },
+		 { name: "რიონი", url: "https://www.televizia.org/rioni/" },
+		 { name: "კავკასია", url: "https://www.televizia.org/kavkasia/" },
+		 { name: "TV 24", url: "https://www.televizia.org/tv24/" },
+		 { name: "tvc", url: "https://televizia.news/tvc#0" },
+		 { name: "MEGA TV", url: "https://megatv.ge/live/" },
+        ]
+      },
+      {
+        name: "🔴 მაგთის სტილი (სიმულაცია)",
+        channels: [
+          { name: "რუსთავი 2 HQ", url: "https://www.televizia.org/rustavi2hq/" },
+          { name: "იმედი HQ", url: "https://www.televizia.org/imedihq/" },
+          { name: "მთავარი არხი", url: "https://www.televizia.org/mtavari-arxi/" },
+          { name: "TV 24", url: "https://www.televizia.org/tv24/" },
+          { name: "GDS", url: "https://www.televizia.org/gds/" },
+          { name: "პალიტრა", url: "https://www.televizia.org/palitra/" }
+        ]
+      },
+      {
+        name: "🌐 ახალი ქსელები & სილქნეტი",
+        channels: [
+          { name: "სილქ უნივერსალი", url: "https://www.televizia.org/silk-universal/" },
+          { name: "რიონი", url: "https://www.televizia.org/rioni/" },
+          { name: "ობიექტივი", url: "https://www.televizia.org/objektivi/" },
+          { name: "კავკასია", url: "https://www.televizia.org/kavkasia/" },
+          { name: "მეორე არხი", url: "https://www.televizia.org/meore-arxi/" }
+        ]
+      },
+      {
+        name: "⚽ სპორტი და გართობა",
+        channels: [
+          { name: "რაგბი TV", url: "https://www.televizia.org/ragbi/" },
+          { name: "კომედი არხი", url: "https://www.televizia.org/comedy-arxi/" },
+          { name: "მუსიკ ბოქსი", url: "https://www.televizia.org/musicbox/" }
+        ]
+      }
+    ];
+
+    let currentPackage = 0;
+    let currentIndex = 0;
+    let channels = packages[0].channels;
+
+    const playerDiv = document.getElementById("player");
+    const nameDiv = document.getElementById("channelName");
+    const menuDiv = document.getElementById("menu");
+
+    function renderMenu() {
+      menuDiv.innerHTML = `<h2 style="color:#ffcc00;margin:0 0 20px 0;">📺 პაკეტები</h2>`;
+      packages.forEach((pkg, i) => {
+        const btn = document.createElement("button");
+        btn.className = `package-btn ${i === currentPackage ? 'active' : ''}`;
+        btn.textContent = pkg.name;
+        btn.onclick = () => selectPackage(i);
+        menuDiv.appendChild(btn);
+      });
+    }
+
+    function selectPackage(pkgIndex) {
+      currentPackage = pkgIndex;
+      channels = packages[pkgIndex].channels;
+      currentIndex = 0;
+      renderMenu();
+      loadChannel(0);
+      document.body.classList.remove("menu-open");
+    }
+
+    function loadChannel(index) {
+      currentIndex = index;
+      const ch = channels[index];
+      nameDiv.textContent = `\( {index + 1}/ \){channels.length} — ${ch.name}`;
+      playerDiv.innerHTML = `<iframe src="${ch.url}" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
+    }
+
+    function nextChannel() { currentIndex = (currentIndex + 1) % channels.length; loadChannel(currentIndex); }
+    function prevChannel() { currentIndex = (currentIndex - 1 + channels.length) % channels.length; loadChannel(currentIndex); }
+
+    // მენიუს გახსნა-დახურვა (M ღილაკი ან მაუსი მარცხნივ)
+    function toggleMenu() { document.body.classList.toggle("menu-open"); }
+
+    document.addEventListener("keydown", e => {
+      if (e.key.toLowerCase() === "m") toggleMenu();
+      if (e.key === "ArrowRight") nextChannel();
+      if (e.key === "ArrowLeft") prevChannel();
+      if (e.key === "Enter" && document.body.classList.contains("menu-open")) {
+        // შეგიძლია გააუმჯობესო Up/Down-ით
+      }
+    });
+
+    // დაწყება
+    renderMenu();
+    loadChannel(0);
+  </script>
+</body>
+</html> 
